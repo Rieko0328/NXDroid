@@ -68,6 +68,17 @@ public final class MainActivity extends Activity {
     private int stickX = 0, stickY = 0;
     private int currentDemo = 0;
     private int mouseX = 0, mouseY = 0;
+    private boolean mouseDownSent = false;
+    /** Left button press, delayed a little: SDL's switch mouse driver sends the button event before
+     * it applies the motion of the same poll, so the cursor has to have moved first for the click
+     * to carry the new position. */
+    private final Runnable mouseDownTask = new Runnable() {
+        @Override
+        public void run() {
+            Native.mouseButton(1, true);
+            mouseDownSent = true;
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -83,7 +94,7 @@ public final class MainActivity extends Activity {
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
         titleRow.setPadding(28, 30, 20, 4);
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.12 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.13 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -140,12 +151,17 @@ public final class MainActivity extends Activity {
                         mouseY += mdy * 2;
                     }
                     if (action == MotionEvent.ACTION_DOWN) {
-                        Native.mouseButton(1, true);
+                        ui.removeCallbacks(mouseDownTask);
+                        ui.postDelayed(mouseDownTask, 35);
                     }
                 } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                     stickX = 0;
                     stickY = 0;
-                    Native.mouseButton(1, false);
+                    ui.removeCallbacks(mouseDownTask);
+                    if (mouseDownSent) {
+                        Native.mouseButton(1, false);
+                        mouseDownSent = false;
+                    }
                 } else {
                     return true;
                 }

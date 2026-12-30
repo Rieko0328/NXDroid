@@ -417,9 +417,11 @@ static pthread_mutex_t g_kbm_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_keyboard_active;
 static uint64_t g_keyboard_modifiers;
 static uint64_t g_keyboard_keys[4];
+static uint64_t g_keyboard_latch[4]; /* bits that must be seen down for at least one tick */
 static int g_mouse_active;
 static int32_t g_mouse_dx, g_mouse_dy;
 static uint32_t g_mouse_buttons;
+static uint32_t g_mouse_button_latch;
 
 void hos_keyboard_external_key(uint32_t code, int down) {
     if (code >= 256) {
@@ -429,6 +431,7 @@ void hos_keyboard_external_key(uint32_t code, int down) {
     g_keyboard_active = 1;
     if (down) {
         g_keyboard_keys[code >> 6] |= 1ull << (code & 63);
+        g_keyboard_latch[code >> 6] |= 1ull << (code & 63);
     } else {
         g_keyboard_keys[code >> 6] &= ~(1ull << (code & 63));
     }
@@ -440,10 +443,13 @@ int hos_keyboard_external_get(uint64_t *modifiers, uint64_t keys[4]) {
     int active = g_keyboard_active;
     if (active) {
         *modifiers = g_keyboard_modifiers;
-        keys[0] = g_keyboard_keys[0];
-        keys[1] = g_keyboard_keys[1];
-        keys[2] = g_keyboard_keys[2];
-        keys[3] = g_keyboard_keys[3];
+        /* A tap shorter than one 60 Hz tick would otherwise never be sampled: the latch keeps a
+         * freshly pressed key down for the next published state even if it was released already. */
+        keys[0] = g_keyboard_keys[0] | g_keyboard_latch[0];
+        keys[1] = g_keyboard_keys[1] | g_keyboard_latch[1];
+        keys[2] = g_keyboard_keys[2] | g_keyboard_latch[2];
+        keys[3] = g_keyboard_keys[3] | g_keyboard_latch[3];
+        g_keyboard_latch[0] = g_keyboard_latch[1] = g_keyboard_latch[2] = g_keyboard_latch[3] = 0;
     }
     pthread_mutex_unlock(&g_kbm_lock);
     return active;
@@ -462,6 +468,7 @@ void hos_mouse_external_button(uint32_t mask, int down) {
     g_mouse_active = 1;
     if (down) {
         g_mouse_buttons |= mask;
+        g_mouse_button_latch |= mask;
     } else {
         g_mouse_buttons &= ~mask;
     }
@@ -474,7 +481,8 @@ int hos_mouse_external_take(int32_t *dx, int32_t *dy, uint32_t *buttons) {
     if (active) {
         *dx = g_mouse_dx;
         *dy = g_mouse_dy;
-        *buttons = g_mouse_buttons;
+        *buttons = g_mouse_buttons | g_mouse_button_latch; /* see the keyboard latch */
+        g_mouse_button_latch = 0;
         g_mouse_dx = 0;
         g_mouse_dy = 0;
     }
