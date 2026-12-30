@@ -58,7 +58,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.4 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.5 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
         title.setPadding(28, 36, 28, 4);
@@ -208,7 +208,7 @@ public final class MainActivity extends Activity {
                 "--sdmc", dir + "/sdmc",
                 dir + "/nxdroid.nso"
         };
-        statusView.setText("正在运行 nxdroid.nso — libnx 触摸 demo（拖动=左摇杆，A/B/X/Y/Plus=按钮）…");
+        statusView.setText("正在运行 nxdroid.nso — 440Hz 音（audout→AAudio）+ 触摸 demo…");
         running = true;
         new Thread(new Runnable() {
             @Override
@@ -220,7 +220,7 @@ public final class MainActivity extends Activity {
                         running = false;
                         drain();
                         statusView.setText(rc == 0
-                                ? "完成 · 退出码 0 · NXDroid 触摸 demo 已退出"
+                                ? "完成 · 退出码 0 · NXDroid 音频+触摸 demo 已退出"
                                 : "完成 · 退出码 " + rc);
                     }
                 });
