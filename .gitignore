@@ -24,3 +24,5 @@ scripts/check_nso.py
 # Python bytecode from the frame checks
 __pycache__/
 *.pyc
+# Tyrian 2.1 freeware data: runtime asset, taken from the OpenTyrian release on this machine only
+android/assets/tyrian_romfs/

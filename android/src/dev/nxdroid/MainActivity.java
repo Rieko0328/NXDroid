@@ -58,7 +58,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.7 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.8 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
         title.setPadding(28, 36, 28, 4);
@@ -144,6 +144,8 @@ public final class MainActivity extends Activity {
             copyAsset("deko_romfs/shaders/triangle_vsh.dksh");
             copyAsset("deko_romfs/shaders/color_fsh.dksh");
             copyAsset("sdl_test.nso");
+            copyAsset("tyrian.nso");
+            copyAssetTree("tyrian_romfs/data");
             new File(getFilesDir(), "sdmc").mkdirs();
         } catch (IOException e) {
             statusView.setText("资源复制失败: " + e);
@@ -195,6 +197,19 @@ public final class MainActivity extends Activity {
         Native.padSet(buttonsDown, stickX, stickY);
     }
 
+    /** Copy an asset file, or an asset directory tree (AssetManager.list gives children). */
+    private void copyAssetTree(String path) throws IOException {
+        String[] names = getAssets().list(path);
+        if (names == null || names.length == 0) {
+            copyAsset(path);
+            return;
+        }
+        new File(getFilesDir(), path).mkdirs();
+        for (String n : names) {
+            copyAssetTree(path + "/" + n);
+        }
+    }
+
     private void copyAsset(String name) throws IOException {
         File dst = new File(getFilesDir(), name);
         File parent = dst.getParentFile();
@@ -212,9 +227,10 @@ public final class MainActivity extends Activity {
         final String[] args = {
                 "hosrun",
                 "--sdmc", dir + "/sdmc",
-                dir + "/sdl_test.nso"
+                "--romfs", dir + "/tyrian_romfs",
+                dir + "/tyrian.nso"
         };
-        statusView.setText("正在运行 sdl_test.nso — SDL2 软件渲染 + 音频 + 手柄…");
+        statusView.setText("正在运行 tyrian.nso — OpenTyrian（未修改的 SDL2 游戏，免费 Tyrian 2.1 数据）…");
         running = true;
         new Thread(new Runnable() {
             @Override
@@ -226,7 +242,7 @@ public final class MainActivity extends Activity {
                         running = false;
                         drain();
                         statusView.setText(rc == 0
-                                ? "完成 · 退出码 0 · sdl_test 跑完 240 帧（画面/音频/SDL 手柄）"
+                                ? "完成 · 退出码 0 · OpenTyrian 已退出"
                                 : "完成 · 退出码 " + rc);
                     }
                 });
