@@ -25,6 +25,14 @@ jobs:
           scripts/build_sdl_app.sh sdl_test
           ls -l examples/sdl_test/build/sdl_test.nso third_party/sdl2-install/lib
           scripts/pack_artifacts.sh
+      - name: Build OpenTyrian (unmodified SDL2 game; the freeware 2.1 data is runtime-only)
+        run: |
+          set -eux
+          git clone --depth 1 https://github.com/opentyrian/opentyrian third_party/opentyrian
+          export DEVKITPRO=${DEVKITPRO:-/opt/devkitpro}
+          scripts/build_opentyrian.sh
+          ls -l examples/tyrian/build/tyrian.nso
+          scripts/pack_artifacts.sh
       - uses: actions/upload-artifact@v4
         with:
           name: homebrew
