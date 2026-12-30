@@ -58,7 +58,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.6 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.7 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
         title.setPadding(28, 36, 28, 4);
@@ -143,6 +143,7 @@ public final class MainActivity extends Activity {
             copyAsset("deko3d_triangle.nso");
             copyAsset("deko_romfs/shaders/triangle_vsh.dksh");
             copyAsset("deko_romfs/shaders/color_fsh.dksh");
+            copyAsset("sdl_test.nso");
             new File(getFilesDir(), "sdmc").mkdirs();
         } catch (IOException e) {
             statusView.setText("资源复制失败: " + e);
@@ -211,10 +212,9 @@ public final class MainActivity extends Activity {
         final String[] args = {
                 "hosrun",
                 "--sdmc", dir + "/sdmc",
-                "--romfs", dir + "/deko_romfs",
-                dir + "/deko3d_triangle.nso"
+                dir + "/sdl_test.nso"
         };
-        statusView.setText("正在运行 deko3d_triangle.nso — deko3d 三角形（Maxwell GPU → SurfaceView）…");
+        statusView.setText("正在运行 sdl_test.nso — SDL2 软件渲染 + 音频 + 手柄…");
         running = true;
         new Thread(new Runnable() {
             @Override
@@ -226,7 +226,7 @@ public final class MainActivity extends Activity {
                         running = false;
                         drain();
                         statusView.setText(rc == 0
-                                ? "完成 · 退出码 0 · deko3d 三角形已绘制 3 帧"
+                                ? "完成 · 退出码 0 · sdl_test 跑完 240 帧（画面/音频/SDL 手柄）"
                                 : "完成 · 退出码 " + rc);
                     }
                 });
