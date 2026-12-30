@@ -281,6 +281,10 @@ static void cloexec_all(void) {
  * host file for an app. The chain stops after HBABI_CHAIN_MAX hops and does
  * not continue from an exit with an error status.
  */
+#ifdef __BIONIC__
+static void hbabi_exit_atexit(void);
+#endif
+
 static void hbabi_exit(int status, void *arg) {
     (void)arg;
     if (!g_hbabi.data) {
@@ -411,9 +415,18 @@ static uint64_t hbabi_setup(uint64_t at, hos_cpu_params *params) {
     cm->data_size = INIT_PAGE;
     cm->name = "hbabi";
     HOS_LOGI(MOD, "homebrew ABI: argv \"%s\", entries at %#" PRIx64, argv_out, at + INIT_PAGE);
+#ifdef __BIONIC__
+    /* bionic has no on_exit (it passes no exit status): chain as for a clean exit. */
+    atexit(hbabi_exit_atexit);
+#else
     on_exit(hbabi_exit, NULL);
+#endif
     return at;
 }
+
+#ifdef __BIONIC__
+static void hbabi_exit_atexit(void) { hbabi_exit(0, NULL); }
+#endif
 
 /* Replace an NRO's bytes with the equivalent NSO; serve its RomFS. */
 static int load_nro(loaded_module *m, int index, int count) {

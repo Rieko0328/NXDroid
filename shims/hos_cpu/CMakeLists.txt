@@ -22,4 +22,4 @@ set_target_properties(hos_cpu PROPERTIES
     VISIBILITY_INLINES_HIDDEN ON)
 target_include_directories(hos_cpu
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(hos_cpu PRIVATE s2pc_common pthread)
+target_link_libraries(hos_cpu PRIVATE s2pc_common ${S2PC_PTHREAD})

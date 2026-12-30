@@ -8,4 +8,4 @@ set_target_properties(hos_input PROPERTIES
     OUTPUT_NAME hos_input
     C_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)
-target_link_libraries(hos_input PRIVATE hos_cpu s2pc_common pthread)
+target_link_libraries(hos_input PRIVATE hos_cpu s2pc_common ${S2PC_PTHREAD})
