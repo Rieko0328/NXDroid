@@ -56,20 +56,37 @@ fi
 
 # devkitPro's CMake lives in its own msys2 and wants POSIX paths there:
 # /opt/devkitpro is C:\devkitPro, and /c/... is the Windows drive.
-msys_bash="$dkp/msys2/usr/bin/bash.exe"
-"$msys_bash" -lc "
-    export DEVKITPRO=/opt/devkitpro
-    cmake -S '$sdl' -B '$build' -G 'Unix Makefiles' \
-        -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake \
+if [ -x "$dkp/msys2/usr/bin/bash.exe" ]; then
+    # Windows: devkitPro's CMake lives in its own msys2 and wants POSIX paths there:
+    # /opt/devkitpro is C:\\devkitPro, and /c/... is the Windows drive.
+    msys_bash="$dkp/msys2/usr/bin/bash.exe"
+    "$msys_bash" -lc "
+        export DEVKITPRO=/opt/devkitpro
+        cmake -S '$sdl' -B '$build' -G 'Unix Makefiles' \
+            -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake \
+            -DNINTENDO_SWITCH=ON -DSDL_PTHREADS=ON \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX='$prefix' \
+            -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF -DSDL_TESTS=OFF \
+            -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_RENDER_D3D=OFF -DSDL_VULKAN=OFF \
+            -DSDL_OFFSCREEN=OFF -DSDL_DUMMYVIDEO=OFF -DSDL_DUMMYAUDIO=OFF \
+            -DSDL_STATIC_PIC=ON -DSDL_CPUINFO=ON &&
+        cmake --build '$build' -j \$(nproc) &&
+        cmake --install '$build'
+    "
+else
+    # Linux (devkitPro's devkitA64 container): cmake from PATH, toolchain file in $DEVKITPRO.
+    cmake -S "$sdl" -B "$build" -G 'Unix Makefiles' \
+        -DCMAKE_TOOLCHAIN_FILE="$dkp_w/cmake/Switch.cmake" \
         -DNINTENDO_SWITCH=ON -DSDL_PTHREADS=ON \
         -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_INSTALL_PREFIX='$prefix' \
+        -DCMAKE_INSTALL_PREFIX="$prefix" \
         -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF -DSDL_TESTS=OFF \
         -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_RENDER_D3D=OFF -DSDL_VULKAN=OFF \
         -DSDL_OFFSCREEN=OFF -DSDL_DUMMYVIDEO=OFF -DSDL_DUMMYAUDIO=OFF \
-        -DSDL_STATIC_PIC=ON -DSDL_CPUINFO=ON &&
-    cmake --build '$build' -j \$(nproc) &&
-    cmake --install '$build'
-"
+        -DSDL_STATIC_PIC=ON -DSDL_CPUINFO=ON
+    cmake --build "$build" -j "$(nproc)"
+    cmake --install "$build"
+fi
 echo "installed SDL2 to $prefix"
 ls "$prefix/lib"

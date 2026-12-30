@@ -14,6 +14,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build libnx and deko3d examples
         run: scripts/ci_homebrew.sh
+      - name: Build SDL2 and sdl_test (devkitPro/SDL switch-sdl-2.28-audout + ports/sdl2 driver)
+        run: |
+          set -eux
+          command -v cmake || dkp-pacman -S --needed --noconfirm cmake make
+          test -f "${DEVKITPRO:-/opt/devkitpro}/cmake/Switch.cmake" || dkp-pacman -S --needed --noconfirm switch-cmake
+          git clone --depth 1 -b switch-sdl-2.28-audout https://github.com/devkitPro/SDL third_party/SDL
+          export DEVKITPRO=${DEVKITPRO:-/opt/devkitpro}
+          scripts/build_sdl2.sh
+          scripts/build_sdl_app.sh sdl_test
+          ls -l examples/sdl_test/build/sdl_test.nso third_party/sdl2-install/lib
+          scripts/pack_artifacts.sh
       - uses: actions/upload-artifact@v4
         with:
           name: homebrew
