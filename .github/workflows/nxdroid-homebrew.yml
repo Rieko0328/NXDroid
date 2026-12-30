@@ -1,0 +1,21 @@
+name: nxdroid-homebrew
+
+# Build the switch2pc example homebrew (libnx, and deko3d) with devkitPro's devkitA64
+# container, the way upstream CI does, and publish the artifacts for NXDroid.
+# Manual only: NXDroid does not want the upstream CI jobs to run on its pushes.
+on:
+  workflow_dispatch:
+
+jobs:
+  homebrew:
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkita64:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build libnx and deko3d examples
+        run: scripts/ci_homebrew.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: homebrew
+          path: build/artifacts.tar.gz
+          retention-days: 7
