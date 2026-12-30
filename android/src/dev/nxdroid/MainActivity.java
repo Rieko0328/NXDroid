@@ -25,16 +25,30 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 
 /**
- * NXDroid 0.4: title, status, a 16:9 SurfaceView (the libnx frame goes there through
- * libhos_gpu's display_android.c), a row of pad buttons, and the live runtime log.
+ * NXDroid 0.9: title, status, a picker of bundled homebrew, the 16:9/4:3 SurfaceView (the guest's
+ * frames go there through libhos_gpu's display_android.c), the pad buttons, and the live log.
  *
- * Input: dragging on the picture is the left stick; the A/B/X/Y/Plus buttons publish the pad
- * bits through Native.padSet() -> hos_pad_external_set -> libhos_input's hid shared memory.
- * The guest here is libnx_nxdroid.nso, our libnx touch demo: it draws what it reads.
+ * The app launches no guest by itself: pick one of the six demos and the matching module runs on
+ * a JNI thread (one run per process; reopen the app to pick another). Dragging on the picture is
+ * the left stick and A/B/X/Y/Plus publish the pad through Native.padSet().
  */
 public final class MainActivity extends Activity {
     /** One run per process: hos_cpu's static state is initialized once. */
     private static boolean sStarted = false;
+
+    private static final String[] DEMO_LABELS = {
+            "触摸 demo", "deko3d 三角形", "SDL test", "OpenTyrian", "libnx console", "libnx hello"
+    };
+    private static final String[] DEMO_DONE = {
+            "NXDroid 触摸 demo 已退出",
+            "deko3d 三角形已绘制 3 帧",
+            "sdl_test 跑完 240 帧（画面/音频/SDL 手柄）",
+            "OpenTyrian 已退出",
+            "libnx_console 已绘制 3 帧",
+            "libnx_hello 全部通过"
+    };
+    /** Frame aspect per demo: console/deko3d 1280x720 = 16:9, SDL/Tyrian 640x480 = 4:3. */
+    private static final float[] DEMO_ASPECT = {16f / 9f, 16f / 9f, 4f / 3f, 4f / 3f, 16f / 9f, 16f / 9f};
 
     private TextView statusView;
     private TextView logView;
@@ -45,6 +59,7 @@ public final class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private long offset = 0;
     private volatile boolean running = false;
+    private boolean startedHere = false;
     private long buttonsDown = 0;
     private int stickX = 0, stickY = 0;
 
@@ -58,10 +73,10 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.8 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.9 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
-        title.setPadding(28, 36, 28, 4);
+        title.setPadding(28, 34, 28, 4);
         root.addView(title);
 
         statusView = new TextView(this);
@@ -71,8 +86,10 @@ public final class MainActivity extends Activity {
         statusView.setPadding(28, 0, 28, 8);
         root.addView(statusView);
 
+        addPicker(root);
+
         int sw = getResources().getDisplayMetrics().widthPixels;
-        int sh = Math.round(sw * 9f / 16f);
+        int sh = Math.round(sw / DEMO_ASPECT[0]);
         surfaceView = new SurfaceView(this);
         root.addView(surfaceView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, sh));
@@ -103,8 +120,7 @@ public final class MainActivity extends Activity {
                 Native.setSurface(holder.getSurface());
                 pushPad();
                 if (!sStarted) {
-                    sStarted = true;
-                    startRun();
+                    statusView.setText("点上面的按钮选择一个 homebrew 运行…");
                 }
             }
 
@@ -118,7 +134,7 @@ public final class MainActivity extends Activity {
             }
         });
 
-        addButtons(root);
+        addPadButtons(root);
 
         scroll = new ScrollView(this);
         logView = new TextView(this);
@@ -153,8 +169,45 @@ public final class MainActivity extends Activity {
         }
     }
 
+    /** Two rows of three demo buttons: pick what to run. */
+    private void addPicker(LinearLayout root) {
+        for (int row = 0; row < 2; row++) {
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setPadding(16, 3, 16, 3);
+            for (int col = 0; col < 3; col++) {
+                final int index = row * 3 + col;
+                TextView b = new TextView(this);
+                b.setText(DEMO_LABELS[index]);
+                b.setTextSize(12);
+                b.setTextColor(Color.parseColor("#D8E6DE"));
+                b.setGravity(Gravity.CENTER);
+                b.setBackgroundColor(Color.parseColor("#1D2C30"));
+                b.setPadding(0, 16, 0, 16);
+                b.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (sStarted) {
+                            statusView.setText("本次进程已运行过；重新打开 App 可再选一个 demo。");
+                            return;
+                        }
+                        sStarted = true;
+                        startedHere = true;
+                        startRun(index);
+                    }
+                });
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                bp.setMargins(4, 0, 4, 0);
+                r.addView(b, bp);
+            }
+            root.addView(r, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+    }
+
     /** A B X Y Plus: bit 0,1,2,3 and bit 10 of the Switch pad's button mask. */
-    private void addButtons(LinearLayout root) {
+    private void addPadButtons(LinearLayout root) {
         String[] names = {"A", "B", "X", "Y", "Plus"};
         long[] bits = {1L << 0, 1L << 1, 1L << 2, 1L << 3, 1L << 10};
         LinearLayout row = new LinearLayout(this);
@@ -193,8 +246,40 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
+    private String[] demoArgs(int index) {
+        String dir = getFilesDir().getAbsolutePath();
+        switch (index) {
+            case 1:
+                return new String[]{"hosrun", "--sdmc", dir + "/sdmc", "--romfs", dir + "/deko_romfs",
+                        dir + "/deko3d_triangle.nso"};
+            case 2:
+                return new String[]{"hosrun", "--sdmc", dir + "/sdmc", dir + "/sdl_test.nso"};
+            case 3:
+                return new String[]{"hosrun", "--sdmc", dir + "/sdmc", "--romfs", dir + "/tyrian_romfs",
+                        dir + "/tyrian.nso"};
+            case 4:
+                return new String[]{"hosrun", "--sdmc", dir + "/sdmc", dir + "/libnx_console.nso"};
+            case 5:
+                return new String[]{"hosrun", "--sdmc", dir + "/sdmc", dir + "/libnx_hello.nso"};
+            default:
+                return new String[]{"hosrun", "--sdmc", dir + "/sdmc", dir + "/nxdroid.nso"};
+        }
+    }
+
     private void pushPad() {
         Native.padSet(buttonsDown, stickX, stickY);
+    }
+
+    private void copyAsset(String name) throws IOException {
+        File dst = new File(getFilesDir(), name);
+        File parent = dst.getParentFile();
+        if (parent != null) parent.mkdirs();
+        try (InputStream in = getAssets().open(name);
+             FileOutputStream out = new FileOutputStream(dst)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
     }
 
     /** Copy an asset file, or an asset directory tree (AssetManager.list gives children). */
@@ -210,27 +295,16 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void copyAsset(String name) throws IOException {
-        File dst = new File(getFilesDir(), name);
-        File parent = dst.getParentFile();
-        if (parent != null) parent.mkdirs();
-        try (InputStream in = getAssets().open(name);
-             FileOutputStream out = new FileOutputStream(dst)) {
-            byte[] buf = new byte[16384];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+    private void startRun(final int index) {
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int sh = Math.round(sw / DEMO_ASPECT[index]);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) surfaceView.getLayoutParams();
+        if (lp.height != sh) {
+            lp.height = sh;
+            surfaceView.setLayoutParams(lp);
         }
-    }
-
-    private void startRun() {
-        final String dir = getFilesDir().getAbsolutePath();
-        final String[] args = {
-                "hosrun",
-                "--sdmc", dir + "/sdmc",
-                "--romfs", dir + "/tyrian_romfs",
-                dir + "/tyrian.nso"
-        };
-        statusView.setText("正在运行 tyrian.nso — OpenTyrian（未修改的 SDL2 游戏，免费 Tyrian 2.1 数据）…");
+        final String[] args = demoArgs(index);
+        statusView.setText("正在运行 " + DEMO_LABELS[index] + " …");
         running = true;
         new Thread(new Runnable() {
             @Override
@@ -242,7 +316,7 @@ public final class MainActivity extends Activity {
                         running = false;
                         drain();
                         statusView.setText(rc == 0
-                                ? "完成 · 退出码 0 · OpenTyrian 已退出"
+                                ? "完成 · 退出码 0 · " + DEMO_DONE[index] + "（重新打开 App 可再选）"
                                 : "完成 · 退出码 " + rc);
                     }
                 });
