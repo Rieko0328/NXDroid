@@ -11,3 +11,8 @@ set_target_properties(hos_audio PROPERTIES
     C_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)
 target_link_libraries(hos_audio PRIVATE hos_cpu s2pc_common ${S2PC_PTHREAD} ${CMAKE_DL_LIBS})
+
+if(ANDROID)
+    # AAudio: the NDK native audio API (audio_sink.c, open_aaudio).
+    target_link_libraries(hos_audio PRIVATE aaudio)
+endif()

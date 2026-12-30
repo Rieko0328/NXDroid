@@ -10,7 +10,8 @@
  *   unset, "0", "null"  no output (buffers are paced by a timer instead)
  *   "pulse"             PulseAudio (what WSLg provides)
  *   "alsa"              ALSA "default" device
- *   "auto" or "1"       PulseAudio, then ALSA
+ *   "auto" or "1"       PulseAudio, then ALSA (on Android: AAudio first)
+ *   "aaudio"            Android AAudio (NDK C API)
  *
  * Both libraries are loaded with dlopen at first use, so neither is a build
  * or link dependency. Writes block until the device has room, which is what

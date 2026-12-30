@@ -13,6 +13,10 @@
 
 #include "common/hos_log.h"
 
+#ifdef __ANDROID__
+#include <aaudio/AAudio.h>
+#endif
+
 #define MOD "audio"
 
 /* Target latency: long enough for qemu's jitter, short enough to feel live. */
@@ -164,6 +168,50 @@ static audio_sink *open_alsa(uint32_t rate, uint32_t channels) {
     return out;
 }
 
+#ifdef __ANDROID__
+/*
+ * AAudio is the Android output: the NDK's native C API, linked as libaaudio.
+ * The stream is opened blocking (the default), 48000 Hz 16-bit; AAudioStream_write blocks
+ * while the device's ring is full, which is what paces the guest's audio thread.
+ */
+static audio_sink *open_aaudio(uint32_t rate, uint32_t channels) {
+    AAudioStreamBuilder *b = NULL;
+    if (AAudio_createStreamBuilder(&b) != AAUDIO_OK || !b) {
+        HOS_LOGW(MOD, "AAudio: no stream builder");
+        return NULL;
+    }
+    AAudioStreamBuilder_setDirection(b, AAUDIO_DIRECTION_OUTPUT);
+    AAudioStreamBuilder_setSampleRate(b, (int32_t)rate);
+    AAudioStreamBuilder_setChannelCount(b, (int32_t)channels);
+    AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
+    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_GAME);
+    AAudioStream *stream = NULL;
+    aaudio_result_t res = AAudioStreamBuilder_openStream(b, &stream);
+    AAudioStreamBuilder_delete(b);
+    if (res != AAUDIO_OK || !stream) {
+        HOS_LOGW(MOD, "AAudio open: %s", AAudio_convertResultToText(res));
+        return NULL;
+    }
+    res = AAudioStream_requestStart(stream);
+    if (res != AAUDIO_OK) {
+        HOS_LOGW(MOD, "AAudio start: %s", AAudio_convertResultToText(res));
+        AAudioStream_close(stream);
+        return NULL;
+    }
+    audio_sink *out = malloc(sizeof(*out));
+    if (!out) {
+        AAudioStream_close(stream);
+        return NULL;
+    }
+    memset(out, 0, sizeof(*out));
+    out->kind = 3;
+    out->handle = stream;
+    out->frame_bytes = 2 * channels;
+    return out;
+}
+#endif
+
 audio_sink *audio_sink_open(uint32_t rate, uint32_t channels) {
     const char *mode = getenv("HOS_AUDIO");
     if (!mode || !*mode || strcmp(mode, "0") == 0 || strcmp(mode, "null") == 0) {
@@ -174,7 +222,12 @@ audio_sink *audio_sink_open(uint32_t rate, uint32_t channels) {
     }
     int auto_ = strcmp(mode, "auto") == 0 || strcmp(mode, "1") == 0;
     audio_sink *s = NULL;
-    if (auto_ || strcmp(mode, "pulse") == 0) {
+#ifdef __ANDROID__
+    if (auto_ || strcmp(mode, "aaudio") == 0) {
+        s = open_aaudio(rate, channels);
+    }
+#endif
+    if (!s && (auto_ || strcmp(mode, "pulse") == 0)) {
         s = open_pulse(rate, channels);
     }
     if (!s && (auto_ || strcmp(mode, "alsa") == 0)) {
@@ -192,6 +245,27 @@ audio_sink *audio_sink_open(uint32_t rate, uint32_t channels) {
 int audio_sink_write(audio_sink *s, const void *pcm, size_t bytes) {
     if (!s || !bytes) {
         return 0;
+    }
+    if (s->kind == 3) {
+#ifdef __ANDROID__
+        AAudioStream *stream = (AAudioStream *)s->handle;
+        const uint8_t *p = pcm;
+        int total = (int)(bytes / s->frame_bytes);
+        int done = 0;
+        while (done < total) {
+            int32_t n = AAudioStream_write(stream, p + (size_t)done * s->frame_bytes, total - done, 0);
+            if (n == AAUDIO_ERROR_WOULD_BLOCK) {
+                continue;
+            }
+            if (n < 0) {
+                return -1;
+            }
+            done += n;
+        }
+        return 0;
+#else
+        return -1;
+#endif
     }
     if (s->kind == 1) {
         int err = 0;
@@ -217,6 +291,17 @@ void audio_sink_close(audio_sink *s) {
     if (!s) {
         return;
     }
+    if (s->kind == 3) {
+#ifdef __ANDROID__
+        AAudioStream *stream = (AAudioStream *)s->handle;
+        if (stream) {
+            AAudioStream_requestStop(stream);
+            AAudioStream_close(stream);
+        }
+#endif
+        free(s);
+        return;
+    }
     if (s->kind == 1) {
         int err = 0;
         s->pa.drain(s->handle, &err);
@@ -229,5 +314,5 @@ void audio_sink_close(audio_sink *s) {
 }
 
 const char *audio_sink_name(const audio_sink *s) {
-    return !s ? "none" : s->kind == 1 ? "pulse" : "alsa";
+    return !s ? "none" : s->kind == 1 ? "pulse" : s->kind == 2 ? "alsa" : "aaudio";
 }

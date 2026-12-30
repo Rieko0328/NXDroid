@@ -67,6 +67,7 @@ JNIEXPORT jint JNICALL Java_dev_nxdroid_Native_run(JNIEnv *env, jclass cls, jstr
     }
     argv[n] = NULL;
 
+    setenv("HOS_AUDIO", "auto", 0); /* unset only: AAudio on Android; the CLI can override */
     hos_exit_hook = nxdroid_exit_hook;
     g_exit_armed = 1;
     jint result;
