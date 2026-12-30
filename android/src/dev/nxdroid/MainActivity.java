@@ -21,7 +21,7 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 
 /**
- * NXDroid v0.1: the Android shell around the Horizon user-mode runtime (switch2pc).
+ * NXDroid v0.2: the Android shell around the Horizon user-mode runtime (switch2pc).
  *
  * On launch it copies the bundled test module kernel_test.nso (the switch2pc kernel test:
  * svc traps, threads, synchronisation, IPC, fs) into the app's files dir, runs it on a JNI
@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.1 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.2 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
         title.setPadding(28, 40, 28, 6);
@@ -80,6 +80,7 @@ public final class MainActivity extends Activity {
         try {
             copyAsset("hello.nso");
             copyAsset("kernel_test.nso");
+            copyAsset("libnx_hello.nso");
             copyAsset("romfs.bin");
             new File(getFilesDir(), "sdmc").mkdirs();
         } catch (IOException e) {
@@ -110,10 +111,9 @@ public final class MainActivity extends Activity {
         final String[] args = {
                 "hosrun",
                 "--sdmc", dir + "/sdmc",
-                "--romfs", dir + "/romfs.bin",
-                dir + "/kernel_test.nso"
+                dir + "/libnx_hello.nso"
         };
-        statusView.setText("正在运行 kernel_test.nso — Horizon 用户态内核测试…");
+        statusView.setText("正在运行 libnx_hello.nso — libnx 自制程序运行时初始化…");
         running = true;
         new Thread(new Runnable() {
             @Override
@@ -125,7 +125,7 @@ public final class MainActivity extends Activity {
                         running = false;
                         drain();
                         statusView.setText(rc == 0
-                                ? "完成 · 退出码 0 · kernel_test 全部通过"
+                                ? "完成 · 退出码 0 · libnx_hello 全部通过"
                                 : "完成 · 退出码 " + rc);
                     }
                 });

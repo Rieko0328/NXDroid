@@ -10,6 +10,7 @@
 
 #include "common/hos_log.h"
 #include "hos_ipc.h"
+#include "hos_cpu.h"
 
 #define MOD "applet"
 
@@ -182,6 +183,7 @@ static hos_result self_controller_dispatch(hos_object *obj, hos_ipc_ctx *ctx) {
     switch (ctx->cmd) {
     case 0: /* Exit */
         HOS_LOGI(MOD, "ISelfController::Exit");
+        if (hos_exit_hook) hos_exit_hook(0);
         exit(0);
     case 9: /* GetLibraryAppletLaunchableEvent */
         return out_event(ctx, 1);
