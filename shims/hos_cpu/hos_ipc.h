@@ -170,6 +170,21 @@ HOS_EXPORT void hos_pad_external_set(uint64_t buttons, int32_t lx, int32_t ly, i
 HOS_EXPORT int hos_pad_external_get(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx,
                                     int32_t *ry);
 
+/*
+ * External keyboard and mouse: an Android front end sets these; the hid writer
+ * thread publishes them into the keyboard/mouse LIFO of the hid shared memory.
+ * Key codes are USB HID usage ids (= SDL_Scancode / HidKeyboardKey_*, A=4,
+ * Return=40, Escape=41, Left=80...); keys are 4 x 64-bit bitsets.
+ */
+HOS_EXPORT void hos_keyboard_external_key(uint32_t code, int down);
+/* Returns 0 until a key was set once, then 1 and the current state. */
+HOS_EXPORT int hos_keyboard_external_get(uint64_t *modifiers, uint64_t keys[4]);
+/* Relative movement since the last take; buttons: bit0 left, bit1 right, bit2 middle. */
+HOS_EXPORT void hos_mouse_external_move(int32_t dx, int32_t dy);
+HOS_EXPORT void hos_mouse_external_button(uint32_t mask, int down);
+/* Returns 0 until the mouse was used once; takes (and clears) the accumulated deltas. */
+HOS_EXPORT int hos_mouse_external_take(int32_t *dx, int32_t *dy, uint32_t *buttons);
+
 /**
  * Copy a service-owned handle for the game: adds a copy-handle entry to the
  * reply that refers to the same object. Returns 0 on failure.

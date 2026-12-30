@@ -105,3 +105,27 @@ JNIEXPORT void JNICALL Java_dev_nxdroid_Native_padSet(JNIEnv *env, jclass cls, j
     (void)cls;
     hos_pad_external_set((uint64_t)buttons, (int32_t)lx, (int32_t)ly, 0, 0);
 }
+
+
+/* Keyboard and mouse: the Android UI feeds the external state in libhos_cpu; the hid writer
+ * thread in libhos_input publishes it to the keyboard / mouse LIFOs of the hid shared memory,
+ * which SDL's switch keyboard and mouse drivers poll (hidGetKeyboardStates / hidGetMouseStates). */
+JNIEXPORT void JNICALL Java_dev_nxdroid_Native_keyEvent(JNIEnv *env, jclass cls, jint code,
+                                                       jboolean down) {
+    (void)env;
+    (void)cls;
+    hos_keyboard_external_key((uint32_t)code, down ? 1 : 0);
+}
+
+JNIEXPORT void JNICALL Java_dev_nxdroid_Native_mouseMove(JNIEnv *env, jclass cls, jint dx, jint dy) {
+    (void)env;
+    (void)cls;
+    hos_mouse_external_move((int32_t)dx, (int32_t)dy);
+}
+
+JNIEXPORT void JNICALL Java_dev_nxdroid_Native_mouseButton(JNIEnv *env, jclass cls, jint mask,
+                                                          jboolean down) {
+    (void)env;
+    (void)cls;
+    hos_mouse_external_button((uint32_t)mask, down ? 1 : 0);
+}

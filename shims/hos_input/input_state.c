@@ -22,6 +22,11 @@
 
 /* Offsets measured against libnx's HidSharedMemory with the real compiler. */
 #define SHM_NPAD               39424
+/* The other input LIFOs, offsets from the same libnx HidSharedMemory measurement. */
+#define SHM_MOUSE              0x3400
+#define MOUSE_STORAGE_SIZE     48
+#define SHM_KEYBOARD           0x3800
+#define KEYBOARD_STORAGE_SIZE  56
 #define NPAD_ENTRY_SIZE        20480
 #define NPAD_STYLE_SET         0
 #define NPAD_JOY_ASSIGN        4
@@ -341,6 +346,48 @@ static void lifo_push(uint8_t *lifo, uint64_t sample, const hos_input_state *s) 
     wr64(lifo + LIFO_COUNT, count < LIFO_ENTRIES ? count + 1 : LIFO_ENTRIES);
 }
 
+/* HidMouseState: sampling(8) x y dx dy wheelx wheely (6 x s32) buttons(4) attributes(4);
+ * stored after the entry's outer sampling_number. SDL's switch mouse driver reads dx/dy/buttons. */
+static void mouse_push(uint8_t *lifo, uint64_t sample, int32_t dx, int32_t dy, uint32_t buttons) {
+    uint64_t tail = rd64(lifo + LIFO_TAIL);
+    uint64_t count = rd64(lifo + LIFO_COUNT);
+    uint64_t next = (tail + 1) % LIFO_ENTRIES;
+    uint8_t *entry = lifo + LIFO_STORAGE + next * MOUSE_STORAGE_SIZE;
+    uint8_t *st = entry + STATE_OFF;
+    wr64(entry, sample);
+    wr64(st + 0, sample);
+    wr32(st + 8, 0);
+    wr32(st + 12, 0);
+    wr32(st + 16, (uint32_t)dx);
+    wr32(st + 20, (uint32_t)dy);
+    wr32(st + 24, 0);
+    wr32(st + 28, 0);
+    wr32(st + 32, buttons);
+    wr32(st + 36, 0);
+    wr64(lifo + LIFO_TAIL, next);
+    wr64(lifo + LIFO_COUNT, count < LIFO_ENTRIES ? count + 1 : LIFO_ENTRIES);
+}
+
+/* HidKeyboardState: sampling(8) modifiers(8) keys[4](32); keys are 4 x 64-bit bitsets
+ * indexed by USB HID usage (SDL scancode). */
+static void keyboard_push(uint8_t *lifo, uint64_t sample, uint64_t modifiers,
+                          const uint64_t keys[4]) {
+    uint64_t tail = rd64(lifo + LIFO_TAIL);
+    uint64_t count = rd64(lifo + LIFO_COUNT);
+    uint64_t next = (tail + 1) % LIFO_ENTRIES;
+    uint8_t *entry = lifo + LIFO_STORAGE + next * KEYBOARD_STORAGE_SIZE;
+    uint8_t *st = entry + STATE_OFF;
+    wr64(entry, sample);
+    wr64(st + 0, sample);
+    wr64(st + 8, modifiers);
+    wr64(st + 16, keys[0]);
+    wr64(st + 24, keys[1]);
+    wr64(st + 32, keys[2]);
+    wr64(st + 40, keys[3]);
+    wr64(lifo + LIFO_TAIL, next);
+    wr64(lifo + LIFO_COUNT, count < LIFO_ENTRIES ? count + 1 : LIFO_ENTRIES);
+}
+
 static uint64_t now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -383,6 +430,7 @@ static void *writer_thread(void *arg) {
     hos_input_state state;
     memset(&state, 0, sizeof(state));
     uint64_t sample = 0;
+    uint64_t kb_sample = 0, mouse_sample = 0;
     uint64_t start = now_ms();
     uint64_t last_buttons = 0;
     for (;;) {
@@ -411,6 +459,19 @@ static void *writer_thread(void *arg) {
             last_buttons = state.buttons;
         }
         lifo_push(npad + NPAD_FULL_KEY_LIFO, ++sample, &state);
+        {
+            uint64_t mods = 0, keys[4] = {0, 0, 0, 0};
+            if (hos_keyboard_external_get(&mods, keys)) {
+                keyboard_push(g_shm + SHM_KEYBOARD, ++kb_sample, mods, keys);
+            }
+        }
+        {
+            int32_t dx = 0, dy = 0;
+            uint32_t btns = 0;
+            if (hos_mouse_external_take(&dx, &dy, &btns)) {
+                mouse_push(g_shm + SHM_MOUSE, ++mouse_sample, dx, dy, btns);
+            }
+        }
         struct timespec ts = {.tv_sec = 0, .tv_nsec = 16666667};
         nanosleep(&ts, NULL);
     }

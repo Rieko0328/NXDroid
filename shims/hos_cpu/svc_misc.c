@@ -412,3 +412,72 @@ int hos_pad_external_get(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *r
     pthread_mutex_unlock(&g_pad_lock);
     return active;
 }
+
+static pthread_mutex_t g_kbm_lock = PTHREAD_MUTEX_INITIALIZER;
+static int g_keyboard_active;
+static uint64_t g_keyboard_modifiers;
+static uint64_t g_keyboard_keys[4];
+static int g_mouse_active;
+static int32_t g_mouse_dx, g_mouse_dy;
+static uint32_t g_mouse_buttons;
+
+void hos_keyboard_external_key(uint32_t code, int down) {
+    if (code >= 256) {
+        return;
+    }
+    pthread_mutex_lock(&g_kbm_lock);
+    g_keyboard_active = 1;
+    if (down) {
+        g_keyboard_keys[code >> 6] |= 1ull << (code & 63);
+    } else {
+        g_keyboard_keys[code >> 6] &= ~(1ull << (code & 63));
+    }
+    pthread_mutex_unlock(&g_kbm_lock);
+}
+
+int hos_keyboard_external_get(uint64_t *modifiers, uint64_t keys[4]) {
+    pthread_mutex_lock(&g_kbm_lock);
+    int active = g_keyboard_active;
+    if (active) {
+        *modifiers = g_keyboard_modifiers;
+        keys[0] = g_keyboard_keys[0];
+        keys[1] = g_keyboard_keys[1];
+        keys[2] = g_keyboard_keys[2];
+        keys[3] = g_keyboard_keys[3];
+    }
+    pthread_mutex_unlock(&g_kbm_lock);
+    return active;
+}
+
+void hos_mouse_external_move(int32_t dx, int32_t dy) {
+    pthread_mutex_lock(&g_kbm_lock);
+    g_mouse_active = 1;
+    g_mouse_dx += dx;
+    g_mouse_dy += dy;
+    pthread_mutex_unlock(&g_kbm_lock);
+}
+
+void hos_mouse_external_button(uint32_t mask, int down) {
+    pthread_mutex_lock(&g_kbm_lock);
+    g_mouse_active = 1;
+    if (down) {
+        g_mouse_buttons |= mask;
+    } else {
+        g_mouse_buttons &= ~mask;
+    }
+    pthread_mutex_unlock(&g_kbm_lock);
+}
+
+int hos_mouse_external_take(int32_t *dx, int32_t *dy, uint32_t *buttons) {
+    pthread_mutex_lock(&g_kbm_lock);
+    int active = g_mouse_active;
+    if (active) {
+        *dx = g_mouse_dx;
+        *dy = g_mouse_dy;
+        *buttons = g_mouse_buttons;
+        g_mouse_dx = 0;
+        g_mouse_dy = 0;
+    }
+    pthread_mutex_unlock(&g_kbm_lock);
+    return active;
+}

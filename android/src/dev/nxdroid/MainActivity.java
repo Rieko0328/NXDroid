@@ -48,7 +48,10 @@ public final class MainActivity extends Activity {
             "libnx_hello 全部通过"
     };
     /** Frame aspect per demo: console/deko3d 1280x720 = 16:9, SDL/Tyrian 640x480 = 4:3. */
-    private static final float[] DEMO_ASPECT = {16f / 9f, 16f / 9f, 4f / 3f, 4f / 3f, 16f / 9f, 16f / 9f};
+    private static final float[] DEMO_ASPECT = {16f / 9f, 16f / 9f, 4f / 3f, 16f / 10f, 16f / 9f, 16f / 9f};
+    /** Guest frame size per demo (pixels): the touch-to-mouse mapping scales into it. */
+    private static final int[] DEMO_FRAME_W = {1280, 1280, 640, 640, 1280, 1280};
+    private static final int[] DEMO_FRAME_H = {720, 720, 480, 400, 720, 720};
 
     private TextView statusView;
     private TextView logView;
@@ -62,6 +65,8 @@ public final class MainActivity extends Activity {
     private boolean startedHere = false;
     private long buttonsDown = 0;
     private int stickX = 0, stickY = 0;
+    private int currentDemo = 0;
+    private int mouseX = 0, mouseY = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -73,7 +78,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.9 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.10 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
         title.setPadding(28, 34, 28, 4);
@@ -104,9 +109,23 @@ public final class MainActivity extends Activity {
                     float ny = 1f - e.getY() / h * 2f;
                     stickX = Math.max(-32767, Math.min(32767, Math.round(nx * 32767f)));
                     stickY = Math.max(-32767, Math.min(32767, Math.round(ny * 32767f)));
+                    // touch -> virtual mouse: move the hid mouse by the frame-space delta
+                    int fw = DEMO_FRAME_W[currentDemo], fh = DEMO_FRAME_H[currentDemo];
+                    int tx = Math.round(e.getX() / w * fw);
+                    int ty = Math.round(e.getY() / h * fh);
+                    int mdx = (tx - mouseX) / 2, mdy = (ty - mouseY) / 2;
+                    if (mdx != 0 || mdy != 0) {
+                        Native.mouseMove(mdx, mdy);
+                        mouseX += mdx * 2;
+                        mouseY += mdy * 2;
+                    }
+                    if (action == MotionEvent.ACTION_DOWN) {
+                        Native.mouseButton(1, true);
+                    }
                 } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                     stickX = 0;
                     stickY = 0;
+                    Native.mouseButton(1, false);
                 } else {
                     return true;
                 }
@@ -210,11 +229,14 @@ public final class MainActivity extends Activity {
     private void addPadButtons(LinearLayout root) {
         String[] names = {"A", "B", "X", "Y", "Plus"};
         long[] bits = {1L << 0, 1L << 1, 1L << 2, 1L << 3, 1L << 10};
+        // the same buttons also type keyboard keys (HID usage): A=Return, B=Escape, X=Left, Y=Right, Plus=Space
+        int[] keyCodes = {40, 41, 80, 79, 44};
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(20, 6, 20, 6);
         for (int i = 0; i < names.length; i++) {
             final long bit = bits[i];
+            final int keyCode = keyCodes[i];
             TextView b = new TextView(this);
             b.setText(names[i]);
             b.setTextSize(16);
@@ -228,8 +250,10 @@ public final class MainActivity extends Activity {
                     int action = e.getActionMasked();
                     if (action == MotionEvent.ACTION_DOWN) {
                         buttonsDown |= bit;
+                        Native.keyEvent(keyCode, true);
                     } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                         buttonsDown &= ~bit;
+                        Native.keyEvent(keyCode, false);
                     } else {
                         return true;
                     }
@@ -296,6 +320,7 @@ public final class MainActivity extends Activity {
     }
 
     private void startRun(final int index) {
+        currentDemo = index;
         int sw = getResources().getDisplayMetrics().widthPixels;
         int sh = Math.round(sw / DEMO_ASPECT[index]);
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) surfaceView.getLayoutParams();
