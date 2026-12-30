@@ -78,7 +78,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.10 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.10.1 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
         title.setPadding(28, 34, 28, 4);
@@ -138,6 +138,9 @@ public final class MainActivity extends Activity {
             public void surfaceCreated(SurfaceHolder holder) {
                 Native.setSurface(holder.getSurface());
                 pushPad();
+                // Make the hid mouse source active from the start: SDL's switch mouse driver reads
+                // an uninitialised HidMouseState when the mouse LIFO is empty.
+                Native.mouseMove(0, 0);
                 if (!sStarted) {
                     statusView.setText("点上面的按钮选择一个 homebrew 运行…");
                 }
