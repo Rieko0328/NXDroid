@@ -16,6 +16,7 @@ add_library(hos_gpu SHARED
     vi.c
     vsync.c
     display_x11.c
+    display_android.c
 )
 set_target_properties(hos_gpu PROPERTIES
     OUTPUT_NAME hos_gpu
@@ -32,3 +33,8 @@ else()
     message(STATUS "hos_gpu: no libX11 for the target; HOS_WINDOW is unavailable")
 endif()
 target_link_libraries(hos_gpu PRIVATE hos_cpu s2pc_common ${S2PC_PTHREAD} m)
+
+if(ANDROID)
+    # The ANativeWindow surface (display_android.c): the app's SurfaceView.
+    target_link_libraries(hos_gpu PRIVATE android)
+endif()

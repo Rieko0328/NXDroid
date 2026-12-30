@@ -7,6 +7,8 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
@@ -21,12 +23,11 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 
 /**
- * NXDroid v0.2: the Android shell around the Horizon user-mode runtime (switch2pc).
+ * NXDroid 0.3: the Android shell around the Horizon user-mode runtime (switch2pc).
  *
- * On launch it copies the bundled test module kernel_test.nso (the switch2pc kernel test:
- * svc traps, threads, synchronisation, IPC, fs) into the app's files dir, runs it on a JNI
- * thread, and shows what it prints while it runs. The guest's svcExitProcess comes back to
- * the JNI entry through libhos_cpu's exit hook, so the app window stays.
+ * Layout: title, status, a 16:9 SurfaceView (libnx_console's 1280x720 frame goes there through
+ * libhos_gpu's display_android.c), and the live log of the runtime below it.
+ * The run starts once the SurfaceView's surface exists, so no frame is missed.
  */
 public final class MainActivity extends Activity {
     /** One run per process: hos_cpu's static state is initialized once. */
@@ -35,6 +36,7 @@ public final class MainActivity extends Activity {
     private TextView statusView;
     private TextView logView;
     private ScrollView scroll;
+    private SurfaceView surfaceView;
     private File logFile;
     private final StringBuilder shown = new StringBuilder();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -51,25 +53,50 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.2 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.3 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
-        title.setPadding(28, 40, 28, 6);
+        title.setPadding(28, 36, 28, 4);
         root.addView(title);
 
         statusView = new TextView(this);
         statusView.setText("准备中…");
         statusView.setTextColor(Color.parseColor("#C8CDD3"));
         statusView.setTextSize(12);
-        statusView.setPadding(28, 0, 28, 10);
+        statusView.setPadding(28, 0, 28, 8);
         root.addView(statusView);
+
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        int sh = Math.round(sw * 9f / 16f);
+        surfaceView = new SurfaceView(this);
+        root.addView(surfaceView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, sh));
+        surfaceView.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(SurfaceHolder holder) {
+                Native.setSurface(holder.getSurface());
+                if (!sStarted) {
+                    sStarted = true;
+                    startRun();
+                }
+            }
+
+            @Override
+            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+            }
+
+            @Override
+            public void surfaceDestroyed(SurfaceHolder holder) {
+                Native.setSurface(null);
+            }
+        });
 
         scroll = new ScrollView(this);
         logView = new TextView(this);
         logView.setTypeface(Typeface.MONOSPACE);
-        logView.setTextSize(11);
+        logView.setTextSize(10);
         logView.setTextColor(Color.parseColor("#E6E8EB"));
-        logView.setPadding(28, 8, 28, 28);
+        logView.setPadding(28, 8, 28, 24);
         scroll.addView(logView);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
@@ -81,19 +108,13 @@ public final class MainActivity extends Activity {
             copyAsset("hello.nso");
             copyAsset("kernel_test.nso");
             copyAsset("libnx_hello.nso");
+            copyAsset("libnx_console.nso");
             copyAsset("romfs.bin");
             new File(getFilesDir(), "sdmc").mkdirs();
         } catch (IOException e) {
             statusView.setText("资源复制失败: " + e);
             return;
         }
-
-        if (sStarted) {
-            statusView.setText("已经在本次进程里运行过；重新打开 App 可再运行一次。");
-            return;
-        }
-        sStarted = true;
-        startRun();
     }
 
     private void copyAsset(String name) throws IOException {
@@ -111,9 +132,9 @@ public final class MainActivity extends Activity {
         final String[] args = {
                 "hosrun",
                 "--sdmc", dir + "/sdmc",
-                dir + "/libnx_hello.nso"
+                dir + "/libnx_console.nso"
         };
-        statusView.setText("正在运行 libnx_hello.nso — libnx 自制程序运行时初始化…");
+        statusView.setText("正在运行 libnx_console.nso — libnx 控制台（vi 帧缓冲 → SurfaceView）…");
         running = true;
         new Thread(new Runnable() {
             @Override
@@ -125,7 +146,7 @@ public final class MainActivity extends Activity {
                         running = false;
                         drain();
                         statusView.setText(rc == 0
-                                ? "完成 · 退出码 0 · libnx_hello 全部通过"
+                                ? "完成 · 退出码 0 · libnx_console 已绘制 3 帧"
                                 : "完成 · 退出码 " + rc);
                     }
                 });

@@ -41,8 +41,8 @@ if(ANDROID)
     # android/jni/nxdroid_jni.c drives it from the app's Java thread.
     add_library(nxdroid SHARED loader/main.c ${CMAKE_SOURCE_DIR}/android/jni/nxdroid_jni.c)
     target_compile_definitions(nxdroid PRIVATE main=nxdroid_main)
-    target_include_directories(nxdroid PRIVATE ${CMAKE_SOURCE_DIR}/shims/hos_cpu)
+    target_include_directories(nxdroid PRIVATE ${CMAKE_SOURCE_DIR}/shims/hos_cpu ${CMAKE_SOURCE_DIR}/shims/hos_gpu)
     target_link_libraries(nxdroid PRIVATE s2pc_core hos_cpu
-        -Wl,--no-as-needed ${S2PC_SERVICE_LIBS} -Wl,--as-needed)
+        -Wl,--no-as-needed ${S2PC_SERVICE_LIBS} -Wl,--as-needed android)
     set_target_properties(nxdroid PROPERTIES OUTPUT_NAME nxdroid)
 endif()

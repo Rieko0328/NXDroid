@@ -19,6 +19,7 @@
 
 #include "common/hos_log.h"
 #include "display_x11.h"
+#include "display_android.h"
 #include "gpu_internal.h"
 #include "parcel.h"
 #include "swizzle.h"
@@ -183,7 +184,7 @@ static void dump_frame(vi_layer *layer, const uint8_t *gb) {
      * consumer: the window, a dump, the live view or the log line below. */
     int noisy = g_frame_counter <= 10 || (g_frame_counter % 100) == 0;
     const char *dir = getenv("HOS_FRAMES"), *live = getenv("HOS_FRAMES_LIVE");
-    if (!display_x11_wanted() && !(dir && *dir) && !(live && *live) &&
+    if (!display_x11_wanted() && !display_android_wanted() && !(dir && *dir) && !(live && *live) &&
         hos_log_get_level() < (noisy ? HOS_LOG_INFO : HOS_LOG_DEBUG)) {
         return;
     }
@@ -266,6 +267,11 @@ static void dump_frame(vi_layer *layer, const uint8_t *gb) {
 
     /* The window (HOS_WINDOW=1) opens on the first frame; see display_x11.h. */
     display_x11_present(g_rgb, width, height);
+
+    /* The Android surface (the app's SurfaceView), when one is attached. */
+    if (display_android_wanted()) {
+        display_android_present(g_rgb, width, height);
+    }
 
     const char *every_s = getenv("HOS_FRAMES_EVERY");
     unsigned every = every_s ? (unsigned)strtoul(every_s, NULL, 10) : 1;

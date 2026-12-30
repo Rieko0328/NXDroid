@@ -17,6 +17,9 @@
 #include <fcntl.h>
 
 #include "hos_cpu.h"
+#include <android/native_window_jni.h>
+
+#include "display_android.h"
 
 extern int nxdroid_main(int argc, char **argv);  /* src/loader/main.c, compiled -Dmain=nxdroid_main */
 
@@ -78,4 +81,14 @@ JNIEXPORT jint JNICALL Java_dev_nxdroid_Native_run(JNIEnv *env, jclass cls, jstr
     for (jint i = 0; i < n; ++i) free(argv[i]);
     free(argv);
     return result;
+}
+
+
+/* Called from the Activity's SurfaceHolder callbacks: hand the SurfaceView's Surface to
+ * libhos_gpu (display_android.c) where vi presents every frame, or detach with null. */
+JNIEXPORT void JNICALL Java_dev_nxdroid_Native_setSurface(JNIEnv *env, jclass cls, jobject surface) {
+    (void)cls;
+    ANativeWindow *win = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
+    display_android_set_window(win);
+    if (win) ANativeWindow_release(win);
 }
