@@ -7,6 +7,8 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
@@ -23,11 +25,12 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 
 /**
- * NXDroid 0.3: the Android shell around the Horizon user-mode runtime (switch2pc).
+ * NXDroid 0.4: title, status, a 16:9 SurfaceView (the libnx frame goes there through
+ * libhos_gpu's display_android.c), a row of pad buttons, and the live runtime log.
  *
- * Layout: title, status, a 16:9 SurfaceView (libnx_console's 1280x720 frame goes there through
- * libhos_gpu's display_android.c), and the live log of the runtime below it.
- * The run starts once the SurfaceView's surface exists, so no frame is missed.
+ * Input: dragging on the picture is the left stick; the A/B/X/Y/Plus buttons publish the pad
+ * bits through Native.padSet() -> hos_pad_external_set -> libhos_input's hid shared memory.
+ * The guest here is libnx_nxdroid.nso, our libnx touch demo: it draws what it reads.
  */
 public final class MainActivity extends Activity {
     /** One run per process: hos_cpu's static state is initialized once. */
@@ -42,6 +45,8 @@ public final class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private long offset = 0;
     private volatile boolean running = false;
+    private long buttonsDown = 0;
+    private int stickX = 0, stickY = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -53,7 +58,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.3 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.4 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
         title.setPadding(28, 36, 28, 4);
@@ -71,10 +76,32 @@ public final class MainActivity extends Activity {
         surfaceView = new SurfaceView(this);
         root.addView(surfaceView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, sh));
+        surfaceView.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent e) {
+                int action = e.getActionMasked();
+                float w = v.getWidth(), h = v.getHeight();
+                if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE)
+                        && w > 0 && h > 0) {
+                    float nx = e.getX() / w * 2f - 1f;
+                    float ny = 1f - e.getY() / h * 2f;
+                    stickX = Math.max(-32767, Math.min(32767, Math.round(nx * 32767f)));
+                    stickY = Math.max(-32767, Math.min(32767, Math.round(ny * 32767f)));
+                } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    stickX = 0;
+                    stickY = 0;
+                } else {
+                    return true;
+                }
+                pushPad();
+                return true;
+            }
+        });
         surfaceView.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override
             public void surfaceCreated(SurfaceHolder holder) {
                 Native.setSurface(holder.getSurface());
+                pushPad();
                 if (!sStarted) {
                     sStarted = true;
                     startRun();
@@ -90,6 +117,8 @@ public final class MainActivity extends Activity {
                 Native.setSurface(null);
             }
         });
+
+        addButtons(root);
 
         scroll = new ScrollView(this);
         logView = new TextView(this);
@@ -109,12 +138,57 @@ public final class MainActivity extends Activity {
             copyAsset("kernel_test.nso");
             copyAsset("libnx_hello.nso");
             copyAsset("libnx_console.nso");
+            copyAsset("nxdroid.nso");
             copyAsset("romfs.bin");
             new File(getFilesDir(), "sdmc").mkdirs();
         } catch (IOException e) {
             statusView.setText("资源复制失败: " + e);
             return;
         }
+    }
+
+    /** A B X Y Plus: bit 0,1,2,3 and bit 10 of the Switch pad's button mask. */
+    private void addButtons(LinearLayout root) {
+        String[] names = {"A", "B", "X", "Y", "Plus"};
+        long[] bits = {1L << 0, 1L << 1, 1L << 2, 1L << 3, 1L << 10};
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(20, 6, 20, 6);
+        for (int i = 0; i < names.length; i++) {
+            final long bit = bits[i];
+            TextView b = new TextView(this);
+            b.setText(names[i]);
+            b.setTextSize(16);
+            b.setTextColor(Color.parseColor("#E6E8EB"));
+            b.setGravity(Gravity.CENTER);
+            b.setBackgroundColor(Color.parseColor("#243039"));
+            b.setPadding(0, 20, 0, 20);
+            b.setOnTouchListener(new View.OnTouchListener() {
+                @Override
+                public boolean onTouch(View v, MotionEvent e) {
+                    int action = e.getActionMasked();
+                    if (action == MotionEvent.ACTION_DOWN) {
+                        buttonsDown |= bit;
+                    } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        buttonsDown &= ~bit;
+                    } else {
+                        return true;
+                    }
+                    pushPad();
+                    return true;
+                }
+            });
+            LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            bp.setMargins(6, 0, 6, 0);
+            row.addView(b, bp);
+        }
+        root.addView(row, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    private void pushPad() {
+        Native.padSet(buttonsDown, stickX, stickY);
     }
 
     private void copyAsset(String name) throws IOException {
@@ -132,9 +206,9 @@ public final class MainActivity extends Activity {
         final String[] args = {
                 "hosrun",
                 "--sdmc", dir + "/sdmc",
-                dir + "/libnx_console.nso"
+                dir + "/nxdroid.nso"
         };
-        statusView.setText("正在运行 libnx_console.nso — libnx 控制台（vi 帧缓冲 → SurfaceView）…");
+        statusView.setText("正在运行 nxdroid.nso — libnx 触摸 demo（拖动=左摇杆，A/B/X/Y/Plus=按钮）…");
         running = true;
         new Thread(new Runnable() {
             @Override
@@ -146,7 +220,7 @@ public final class MainActivity extends Activity {
                         running = false;
                         drain();
                         statusView.setText(rc == 0
-                                ? "完成 · 退出码 0 · libnx_console 已绘制 3 帧"
+                                ? "完成 · 退出码 0 · NXDroid 触摸 demo 已退出"
                                 : "完成 · 退出码 " + rc);
                     }
                 });

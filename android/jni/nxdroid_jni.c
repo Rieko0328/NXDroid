@@ -17,6 +17,7 @@
 #include <fcntl.h>
 
 #include "hos_cpu.h"
+#include "hos_ipc.h"
 #include <android/native_window_jni.h>
 
 #include "display_android.h"
@@ -91,4 +92,15 @@ JNIEXPORT void JNICALL Java_dev_nxdroid_Native_setSurface(JNIEnv *env, jclass cl
     ANativeWindow *win = surface ? ANativeWindow_fromSurface(env, surface) : NULL;
     display_android_set_window(win);
     if (win) ANativeWindow_release(win);
+}
+
+
+/* Touch and the on-screen buttons reach the Horizon pad path: libhos_cpu publishes the
+ * external pad state, and libhos_input's writer thread copies it into the hid shared memory
+ * every frame (the same API the X11 window uses for its keyboard). */
+JNIEXPORT void JNICALL Java_dev_nxdroid_Native_padSet(JNIEnv *env, jclass cls, jlong buttons,
+                                                     jint lx, jint ly) {
+    (void)env;
+    (void)cls;
+    hos_pad_external_set((uint64_t)buttons, (int32_t)lx, (int32_t)ly, 0, 0);
 }
