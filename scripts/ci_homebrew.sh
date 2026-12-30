@@ -11,6 +11,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 for ex in hello console services romfs input sockets; do
     "$root/scripts/build_libnx.sh" "$ex"
 done
+# NXDroid's own touch demo (libnx_nxdroid): console + pad.
+"$root/scripts/build_libnx.sh" nxdroid
 for ex in deko3d deko3d_triangle deko3d_cube deko3d_depthblend deko3d_texture; do
     S2PC_EXTRA_LIBS=-ldeko3d "$root/scripts/build_libnx.sh" "$ex"
 done
