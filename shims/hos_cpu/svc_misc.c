@@ -12,6 +12,8 @@
 
 #define MOD "svc"
 
+void (*hos_exit_hook)(int status) = NULL;
+
 /* GetInfo ids (switchbrew InfoType). */
 enum {
     INFO_CORE_MASK = 0,
@@ -78,6 +80,7 @@ void svc_get_system_tick(hos_svc_regs *r) {
 void svc_exit_process(hos_svc_regs *r) {
     (void)r;
     HOS_LOGI(MOD, "svcExitProcess");
+    if (hos_exit_hook) hos_exit_hook(0);
     exit(0);
 }
 

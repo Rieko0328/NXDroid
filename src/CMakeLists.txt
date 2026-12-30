@@ -35,3 +35,14 @@ if(S2PC_ARM64)
         INSTALL_RPATH "\$ORIGIN")
 endif()
 
+if(ANDROID)
+    # NXDroid: the shared library the Android app loads (System.loadLibrary("nxdroid")).
+    # It is hosrun's loader as a library: main.c is compiled with main renamed, and
+    # android/jni/nxdroid_jni.c drives it from the app's Java thread.
+    add_library(nxdroid SHARED loader/main.c ${CMAKE_SOURCE_DIR}/android/jni/nxdroid_jni.c)
+    target_compile_definitions(nxdroid PRIVATE main=nxdroid_main)
+    target_include_directories(nxdroid PRIVATE ${CMAKE_SOURCE_DIR}/shims/hos_cpu)
+    target_link_libraries(nxdroid PRIVATE s2pc_core hos_cpu
+        -Wl,--no-as-needed ${S2PC_SERVICE_LIBS} -Wl,--as-needed)
+    set_target_properties(nxdroid PROPERTIES OUTPUT_NAME nxdroid)
+endif()

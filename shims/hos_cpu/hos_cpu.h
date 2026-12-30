@@ -115,6 +115,13 @@ HOS_EXPORT hos_result hos_cpu_init(const hos_cpu_params *p);
  */
 HOS_EXPORT void hos_svc_dispatch(uint32_t id, hos_svc_regs *r);
 
+/**
+ * Host exit hook: when set, svcExitProcess calls this instead of exit(status). An app that
+ * embeds the runtime (JNI) sets it to unwind back to its own thread instead of dying with
+ * the process. NULL: the default exit(status).
+ */
+HOS_EXPORT extern void (*hos_exit_hook)(int status);
+
 /** Test hook: how many threads are parked on `key` (a mutex, condvar or arbiter address). */
 HOS_EXPORT int32_t hos_sync_waiters_on(uint64_t key);
 
