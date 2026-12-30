@@ -58,7 +58,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.5 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.6 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
         title.setPadding(28, 36, 28, 4);
@@ -140,6 +140,9 @@ public final class MainActivity extends Activity {
             copyAsset("libnx_console.nso");
             copyAsset("nxdroid.nso");
             copyAsset("romfs.bin");
+            copyAsset("deko3d_triangle.nso");
+            copyAsset("deko_romfs/shaders/triangle_vsh.dksh");
+            copyAsset("deko_romfs/shaders/color_fsh.dksh");
             new File(getFilesDir(), "sdmc").mkdirs();
         } catch (IOException e) {
             statusView.setText("资源复制失败: " + e);
@@ -193,6 +196,8 @@ public final class MainActivity extends Activity {
 
     private void copyAsset(String name) throws IOException {
         File dst = new File(getFilesDir(), name);
+        File parent = dst.getParentFile();
+        if (parent != null) parent.mkdirs();
         try (InputStream in = getAssets().open(name);
              FileOutputStream out = new FileOutputStream(dst)) {
             byte[] buf = new byte[16384];
@@ -206,9 +211,10 @@ public final class MainActivity extends Activity {
         final String[] args = {
                 "hosrun",
                 "--sdmc", dir + "/sdmc",
-                dir + "/nxdroid.nso"
+                "--romfs", dir + "/deko_romfs",
+                dir + "/deko3d_triangle.nso"
         };
-        statusView.setText("正在运行 nxdroid.nso — 440Hz 音（audout→AAudio）+ 触摸 demo…");
+        statusView.setText("正在运行 deko3d_triangle.nso — deko3d 三角形（Maxwell GPU → SurfaceView）…");
         running = true;
         new Thread(new Runnable() {
             @Override
@@ -220,7 +226,7 @@ public final class MainActivity extends Activity {
                         running = false;
                         drain();
                         statusView.setText(rc == 0
-                                ? "完成 · 退出码 0 · NXDroid 音频+触摸 demo 已退出"
+                                ? "完成 · 退出码 0 · deko3d 三角形已绘制 3 帧"
                                 : "完成 · 退出码 " + rc);
                     }
                 });
