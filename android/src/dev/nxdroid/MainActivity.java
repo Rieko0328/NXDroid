@@ -25,7 +25,7 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 
 /**
- * NXDroid 0.9: title, status, a picker of bundled homebrew, the 16:9/4:3 SurfaceView (the guest's
+ * NXDroid 0.11: title, status, a picker of bundled homebrew, the 16:9/4:3 SurfaceView (the guest's
  * frames go there through libhos_gpu's display_android.c), the pad buttons, and the live log.
  *
  * The app launches no guest by itself: pick one of the six demos and the matching module runs on
@@ -78,7 +78,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.10.1 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.11 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
         title.setPadding(28, 34, 28, 4);
@@ -228,12 +228,15 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** A B X Y Plus: bit 0,1,2,3 and bit 10 of the Switch pad's button mask. */
+    /**
+     * A B X Y ▲ ▼ Plus. Bits of the Switch pad button mask (A=0, B=1, X=2, Y=3, Up=13, Down=15, Plus=10)
+     * and the keyboard keys the same buttons type (HID usage): A=Return, B=Escape, X=Left, Y=Right,
+     * ▲=Up, ▼=Down, Plus=Space.
+     */
     private void addPadButtons(LinearLayout root) {
-        String[] names = {"A", "B", "X", "Y", "Plus"};
-        long[] bits = {1L << 0, 1L << 1, 1L << 2, 1L << 3, 1L << 10};
-        // the same buttons also type keyboard keys (HID usage): A=Return, B=Escape, X=Left, Y=Right, Plus=Space
-        int[] keyCodes = {40, 41, 80, 79, 44};
+        String[] names = {"A", "B", "X", "Y", "▲", "▼", "Plus"};
+        long[] bits = {1L << 0, 1L << 1, 1L << 2, 1L << 3, 1L << 13, 1L << 15, 1L << 10};
+        int[] keyCodes = {40, 41, 80, 79, 82, 81, 44};
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(20, 6, 20, 6);
@@ -294,6 +297,11 @@ public final class MainActivity extends Activity {
     }
 
     private void pushPad() {
+        // OpenTyrian: keyboard only. Its joystick path would turn A/B (joystick buttons 0/1) into a
+        // second Return/Escape on top of our keyboard events, so the pad stays zero for demo 3.
+        if (currentDemo == 3) {
+            return;
+        }
         Native.padSet(buttonsDown, stickX, stickY);
     }
 
