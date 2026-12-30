@@ -138,7 +138,11 @@ int SWITCH_CreateWindow(_THIS, SDL_Window *window)
     }
     /* The compositor scales whatever size the app asked for; no fullscreen games. */
     window->driverdata = data;
-    window->flags |= SDL_WINDOW_SHOWN | SDL_WINDOW_INPUT_FOCUS;
+    /* SHOWN only: SDL_WINDOW_INPUT_FOCUS must NOT be preset. SDL_SetKeyboardFocus() below sends
+     * SDL_WINDOWEVENT_FOCUS_GAINED, but SDL_SendWindowEvent drops it when the flag is already set
+     * (SDL_windowevents.c) - games that track focus (OpenTyrian's windowHasFocus, which pauses
+     * gameplay when false) would never see the window focused. */
+    window->flags |= SDL_WINDOW_SHOWN;
     window->flags &= ~(SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP);
     switch_window = window;
 
