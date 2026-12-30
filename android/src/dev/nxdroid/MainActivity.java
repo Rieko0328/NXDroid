@@ -2,6 +2,7 @@
 package dev.nxdroid;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -77,12 +78,31 @@ public final class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#0E1114"));
 
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.setPadding(28, 30, 20, 4);
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.11 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.12 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(17);
-        title.setPadding(28, 34, 28, 4);
-        root.addView(title);
+        titleRow.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView restart = new TextView(this);
+        restart.setText("↻ 重开");
+        restart.setTextColor(Color.parseColor("#D8E6DE"));
+        restart.setTextSize(13);
+        restart.setGravity(Gravity.CENTER);
+        restart.setBackgroundColor(Color.parseColor("#1D2C30"));
+        restart.setPadding(24, 14, 24, 14);
+        restart.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                restartApp();
+            }
+        });
+        titleRow.addView(restart, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(titleRow);
 
         statusView = new TextView(this);
         statusView.setText("准备中…");
@@ -189,6 +209,18 @@ public final class MainActivity extends Activity {
             statusView.setText("资源复制失败: " + e);
             return;
         }
+    }
+
+    /** Start over in a fresh process: the picker is usable again and hos_cpu's state is reset. */
+    private void restartApp() {
+        Intent i = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        if (i != null) {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(i);
+        }
+        finish();
+        android.os.Process.killProcess(android.os.Process.myPid());
     }
 
     /** Two rows of three demo buttons: pick what to run. */
