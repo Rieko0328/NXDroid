@@ -94,7 +94,7 @@ public final class MainActivity extends Activity {
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
         titleRow.setPadding(28, 30, 20, 4);
         TextView title = new TextView(this);
-        title.setText("NXDroid 0.14 · Horizon OS 用户态运行时");
+        title.setText("NXDroid 0.15 · Horizon OS 用户态运行时");
         title.setTextColor(Color.parseColor("#7FD6A0"));
         title.setTextSize(14);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
